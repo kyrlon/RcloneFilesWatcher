@@ -2,10 +2,11 @@ $filename = "E:\Documents\Passwords.kdbx"
 $timestampfile = "$PSScriptRoot\timestamp.txt"
 $logfile = "$PSScriptRoot\rclone_log.txt"
 
-#time when to check cloud version and file reference
-$minTime = Get-Date '8:00'
-$maxTime = Get-Date '8:02'
+# Interval to check cloud version (in minutes)
+$cloudCheckIntervalMinutes = 5
+$lastCloudCheckTime = (Get-Date).AddMinutes(-$cloudCheckIntervalMinutes) # Trigger check immediately on startup
 $checkCloudFile = "$PSScriptRoot\CheckCloud.txt"
+
 Function Compare-ModTime {
     #Checks if the cloud version is more recent or not
 
@@ -18,7 +19,7 @@ Function Compare-ModTime {
     if ($cloudModTime -gt $localModTime) {
         Write-Host "$cloudFile is newer than $filename. Downloading cloud version..."
         $file_path = [System.IO.Path]::GetDirectoryName("$filename")
-        rclone sync  $cloudFile $file_path --log-file $logfile --log-level INFO
+        rclone copyto $cloudFile $filename --log-file $logfile --log-level INFO
     }
     
 }
@@ -45,12 +46,11 @@ while ($true) {
     
     # Compare the current and previous timestamps
     if ($lastmodified -eq $previous) {
-        Write-Host "No modification detected."
+        # No local modification detected
     }
     else {
-        Write-Host "File has been modified."
-        # rclone bisync $filename remote_gdrive: --log-file $logfile --log-level INFO
-        rclone sync $filename remote_gdrive: --log-file $logfile --log-level INFO
+        Write-Host "File has been modified locally."
+        rclone copyto $filename "remote_gdrive:Passwords.kdbx" --log-file $logfile --log-level INFO
         $lastmodified | Out-File $timestampfile
     }
     
@@ -61,9 +61,11 @@ while ($true) {
     
     $now = Get-Date
     
-    if (($minTime.TimeOfDay -le $now.TimeOfDay -and $maxTime.TimeOfDay -ge $now.TimeOfDay)-or (Test-Path -Path "$checkCloudFile" -PathType Leaf)) {
+    if ((($now - $lastCloudCheckTime).TotalMinutes -ge $cloudCheckIntervalMinutes) -or (Test-Path -Path "$checkCloudFile" -PathType Leaf)) {
         Compare-ModTime
-        Remove-Item -Path $checkCloudFile -Force
-
+        $lastCloudCheckTime = $now
+        if (Test-Path -Path "$checkCloudFile" -PathType Leaf) {
+            Remove-Item -Path $checkCloudFile -Force
+        }
     }
 }
