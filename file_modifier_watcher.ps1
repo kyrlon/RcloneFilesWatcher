@@ -1,4 +1,5 @@
 $filename = "E:\Documents\Passwords.kdbx"
+$cloudFile = "remote_gdrive:PassWords/Passwords.kdbx"
 $timestampfile = "$PSScriptRoot\timestamp.txt"
 $logfile = "$PSScriptRoot\rclone_log.txt"
 
@@ -10,15 +11,12 @@ $checkCloudFile = "$PSScriptRoot\CheckCloud.txt"
 Function Compare-ModTime {
     #Checks if the cloud version is more recent or not
 
-    $cloudFile = "remote_gdrive:Passwords.kdbx"
-
     #notsure why the json content is in the middle array
     $cloudModTime = [DateTime]((rclone lsjson -M $cloudFile)[1] | ConvertFrom-Json | Select-Object -ExpandProperty ModTime) 
     $localModTime = [DateTime]((rclone lsjson -M $filename)[1] | ConvertFrom-Json | Select-Object -ExpandProperty ModTime)
 
     if ($cloudModTime -gt $localModTime) {
         Write-Host "$cloudFile is newer than $filename. Downloading cloud version..."
-        $file_path = [System.IO.Path]::GetDirectoryName("$filename")
         rclone copyto $cloudFile $filename --log-file $logfile --log-level INFO
     }
     
@@ -50,7 +48,7 @@ while ($true) {
     }
     else {
         Write-Host "File has been modified locally."
-        rclone copyto $filename "remote_gdrive:Passwords.kdbx" --log-file $logfile --log-level INFO
+        rclone copyto $filename $cloudFile --log-file $logfile --log-level INFO
         $lastmodified | Out-File $timestampfile
     }
     
